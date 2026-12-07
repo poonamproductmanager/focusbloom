@@ -69,7 +69,11 @@ h2 { font-size: 22px; margin: 0 0 14px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
 .card label { display: block; font-weight: 700; margin-bottom: 6px; }
-.num { width: 100%; min-height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--ink); }
+.stepper { display: flex; gap: 8px; align-items: center; }
+.stepBtn { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--band); color: var(--ink); font-size: 22px; font-weight: 700; line-height: 1; cursor: pointer; }
+.stepBtn:disabled { opacity: 0.4; cursor: default; }
+.stepBtn:focus-visible { outline: 3px solid var(--petal); outline-offset: 2px; }
+.num { text-align: center; width: 100%; min-height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--ink); }
 .sw { display: flex !important; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; }
 .sw input { width: 22px; height: 22px; accent-color: var(--leaf); }
 .note { color: var(--soft); font-size: 14px; margin: 12px 0 0; }

@@ -40,11 +40,6 @@ const fmt = (secs) => {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 
-const clamp = (v, lo, hi, d) => {
-  const n = parseInt(v, 10);
-  return Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n));
-};
-
 export default function Timer() {
   const [cfg, setCfg] = useState(DEFAULTS);
   const [mode, setMode] = useState("focus");
@@ -268,42 +263,9 @@ export default function Timer() {
         <div className="wrap">
           <h2>Settings</h2>
           <div className="grid">
-            <div className="card">
-              <label htmlFor="fLen">Focus (minutes)</label>
-              <input
-                className="num"
-                id="fLen"
-                type="number"
-                min="1"
-                max="90"
-                value={cfg.f}
-                onChange={(e) => updateCfg({ f: clamp(e.target.value, 1, 90, 25) })}
-              />
-            </div>
-            <div className="card">
-              <label htmlFor="sLen">Short break (minutes)</label>
-              <input
-                className="num"
-                id="sLen"
-                type="number"
-                min="1"
-                max="30"
-                value={cfg.s}
-                onChange={(e) => updateCfg({ s: clamp(e.target.value, 1, 30, 5) })}
-              />
-            </div>
-            <div className="card">
-              <label htmlFor="lLen">Long break (minutes)</label>
-              <input
-                className="num"
-                id="lLen"
-                type="number"
-                min="1"
-                max="60"
-                value={cfg.l}
-                onChange={(e) => updateCfg({ l: clamp(e.target.value, 1, 60, 15) })}
-              />
-            </div>
+            <NumberField id="fLen" label="Focus (minutes)" value={cfg.f} min={1} max={90} onCommit={(v) => updateCfg({ f: v })} />
+            <NumberField id="sLen" label="Short break (minutes)" value={cfg.s} min={1} max={30} onCommit={(v) => updateCfg({ s: v })} />
+            <NumberField id="lLen" label="Long break (minutes)" value={cfg.l} min={1} max={60} onCommit={(v) => updateCfg({ l: v })} />
             <div className="card">
               <label className="sw">
                 <input type="checkbox" checked={cfg.sound} onChange={(e) => updateCfg({ sound: e.target.checked })} />
@@ -319,5 +281,47 @@ export default function Timer() {
         </div>
       </section>
     </main>
+  );
+}
+
+// A minutes field that works on phones: free typing (saved when you leave the field
+// or press Enter) plus - and + buttons, since mobile keyboards have no arrows.
+function NumberField({ id, label, value, min, max, onCommit }) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => setDraft(String(value)), [value]);
+
+  const commit = (raw) => {
+    const n = parseInt(raw, 10);
+    const v = Number.isNaN(n) ? value : Math.min(max, Math.max(min, n));
+    setDraft(String(v));
+    if (v !== value) onCommit(v);
+  };
+
+  const step = (d) => commit(String((parseInt(draft, 10) || value) + d));
+
+  return (
+    <div className="card">
+      <label htmlFor={id}>{label}</label>
+      <div className="stepper">
+        <button type="button" className="stepBtn" aria-label={`Decrease ${label}`} onClick={() => step(-1)} disabled={value <= min}>
+          &minus;
+        </button>
+        <input
+          className="num"
+          id={id}
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        <button type="button" className="stepBtn" aria-label={`Increase ${label}`} onClick={() => step(1)} disabled={value >= max}>
+          +
+        </button>
+      </div>
+    </div>
   );
 }
