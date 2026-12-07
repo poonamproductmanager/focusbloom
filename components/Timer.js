@@ -55,6 +55,13 @@ export default function Timer() {
 
   const lenOf = (m, c = cfg) => (m === "focus" ? c.f : m === "short" ? c.s : c.l) * 60;
 
+  // Register the service worker that phones need for notifications.
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
+
   // Load saved settings and today's count once, in the browser.
   useEffect(() => {
     const saved = { ...DEFAULTS, ...store.get("fb-cfg", {}) };
@@ -85,13 +92,30 @@ export default function Timer() {
     } catch {}
   };
 
-  const notify = (msg) => {
-    if (!cfg.notify) return;
+  // Phones only show notifications through the service worker, so try that first,
+  // then fall back to a plain notification on desktop browsers.
+  const showNotification = async (msg) => {
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const options = { body: msg, icon: "/icon-192.png", badge: "/icon-192.png", tag: "focusbloom" };
     try {
-      if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("FocusBloom", { body: msg });
+      if ("serviceWorker" in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.showNotification("FocusBloom", options);
+          return true;
+        }
       }
     } catch {}
+    try {
+      new Notification("FocusBloom", options);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const notify = (msg) => {
+    if (cfg.notify) showNotification(msg);
   };
 
   // Move to the next session. Returns the new session length in seconds.
@@ -198,14 +222,36 @@ export default function Timer() {
   };
 
   const onNotify = async (checked) => {
-    if (!checked) return updateCfg({ notify: false });
+    if (!checked) {
+      setNote(DEFAULT_NOTE);
+      return updateCfg({ notify: false });
+    }
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+    if (!("Notification" in window)) {
+      setNote(
+        isIOS && !standalone
+          ? "On iPhone and iPad, notifications only work from the Home Screen app: tap Share, then Add to Home Screen, open FocusBloom from there and turn this on again."
+          : "This browser doesn’t support notifications, so FocusBloom will use the chime and the tab title instead."
+      );
+      return;
+    }
+
     try {
       const permission = await Notification.requestPermission();
-      if (permission === "granted") {
-        updateCfg({ notify: true });
-      } else {
-        setNote("Notifications are blocked, so FocusBloom will use the chime and the tab title instead.");
+      if (permission !== "granted") {
+        setNote("Notifications are blocked for this site. Allow them in your browser’s site settings (and for the browser in your device’s notification settings), then try again.");
+        return;
       }
+      updateCfg({ notify: true });
+      const shown = await showNotification("Notifications are on. You’ll get one when each session ends.");
+      setNote(
+        shown
+          ? "Notifications are on. They appear while FocusBloom is open; a locked phone may pause the timer until you come back."
+          : "Notifications are allowed, but this browser didn’t show one. The chime and the tab title will still work."
+      );
     } catch {
       setNote("Notifications aren’t available here, so FocusBloom will use the chime and the tab title instead.");
     }
