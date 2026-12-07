@@ -1,0 +1,88 @@
+:root {
+  --bg: #fbfaf6;
+  --ink: #1e2a22;
+  --soft: #5f6f64;
+  --leaf: #2f6b47;
+  --band: #e7f1e8;
+  --petal: #f07a9a;
+  --petal2: #f6a9bd;
+  --core: #f7c548;
+  --line: #d7e3d9;
+  --card: #ffffff;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141a16;
+    --ink: #eef3ec;
+    --soft: #a9b8ac;
+    --leaf: #5fae7d;
+    --band: #1c2620;
+    --petal: #f48fab;
+    --petal2: #c2607d;
+    --line: #2e3b33;
+    --card: #19211b;
+  }
+}
+
+* { box-sizing: border-box; min-width: 0; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--font-nunito), system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+h1, h2, .time { font-family: var(--font-outfit), system-ui, sans-serif; }
+button, input { font: inherit; }
+
+/* Top band: flower and timer */
+.top { background: var(--band); padding: clamp(20px, 3vw, 36px) max(5vw, 16px) clamp(28px, 4vw, 48px); }
+.wrap { max-width: 980px; margin: 0 auto; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: clamp(32px, 5vw, 44px); line-height: 1.05; margin: 0; color: var(--leaf); }
+.today { color: var(--soft); font-weight: 600; }
+.today b { color: var(--ink); font-size: 20px; }
+.stage { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(16px, 4vw, 48px); align-items: center; margin-top: 20px; }
+.fig { position: relative; aspect-ratio: 1; max-width: 440px; width: 100%; margin: 0 auto; }
+.fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.petal { transform-box: view-box; transition: transform 0.9s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.6s; }
+.panel { display: flex; flex-direction: column; gap: 14px; }
+.mode { display: inline-flex; align-self: flex-start; padding: 6px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-weight: 700; color: var(--leaf); }
+.mode.brk { color: var(--petal); }
+.time { font-size: clamp(64px, 12vw, 112px); line-height: 1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hint { color: var(--soft); margin: 0; max-width: 34ch; }
+.ctrl { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn { min-height: 48px; padding: 0 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-weight: 700; cursor: pointer; }
+.btn.main { background: var(--leaf); border-color: var(--leaf); color: #fff; min-width: 140px; }
+.btn:focus-visible, .sw input:focus-visible, .num:focus-visible { outline: 3px solid var(--petal); outline-offset: 2px; }
+.dots { display: flex; gap: 8px; align-items: center; color: var(--soft); font-size: 14px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--petal); }
+.dot.on { background: var(--petal); }
+
+/* Settings */
+.set { padding: clamp(24px, 3vw, 40px) max(5vw, 16px); }
+h2 { font-size: 22px; margin: 0 0 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.card label { display: block; font-weight: 700; margin-bottom: 6px; }
+.num { width: 100%; min-height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--ink); }
+.sw { display: flex !important; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; }
+.sw input { width: 22px; height: 22px; accent-color: var(--leaf); }
+.note { color: var(--soft); font-size: 14px; margin: 12px 0 0; }
+
+@media (max-width: 700px) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .fig { max-width: 340px; }
+  .panel { align-items: center; text-align: center; }
+  .mode { align-self: center; }
+  .ctrl { justify-content: center; }
+  .hint { margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

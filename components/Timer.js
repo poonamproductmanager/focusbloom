@@ -1,0 +1,323 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Flower from "./Flower";
+
+const DEFAULTS = { f: 25, s: 5, l: 15, sound: true, notify: false };
+const LABEL = { focus: "Focus", short: "Short break", long: "Long break" };
+const HINTS = {
+  focus: "Press start and give one task your full attention.",
+  short: "Stand up, stretch, look away from the screen.",
+  long: "Four rounds done. Your flower is in full bloom, take a proper rest.",
+};
+const DEFAULT_NOTE = "A long break comes after every four focus rounds. Changes apply from the next session.";
+
+// localStorage can be missing or blocked, so every read and write is guarded.
+const store = {
+  get(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      return v == null ? fallback : JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  },
+};
+
+// Local date, so the daily count resets at your midnight.
+const dayKey = () => {
+  const d = new Date();
+  return `fb-day-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+
+const fmt = (secs) => {
+  const s = Math.max(0, Math.ceil(secs));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+
+const clamp = (v, lo, hi, d) => {
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? d : Math.min(hi, Math.max(lo, n));
+};
+
+export default function Timer() {
+  const [cfg, setCfg] = useState(DEFAULTS);
+  const [mode, setMode] = useState("focus");
+  const [cycle, setCycle] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [total, setTotal] = useState(DEFAULTS.f * 60);
+  const [left, setLeft] = useState(DEFAULTS.f * 60);
+  const [today, setToday] = useState(0);
+  const [note, setNote] = useState(DEFAULT_NOTE);
+
+  const endAt = useRef(0);
+  const audio = useRef(null);
+
+  const lenOf = (m, c = cfg) => (m === "focus" ? c.f : m === "short" ? c.s : c.l) * 60;
+
+  // Load saved settings and today's count once, in the browser.
+  useEffect(() => {
+    const saved = { ...DEFAULTS, ...store.get("fb-cfg", {}) };
+    setCfg(saved);
+    setTotal(saved.f * 60);
+    setLeft(saved.f * 60);
+    setToday(store.get(dayKey(), 0));
+  }, []);
+
+  const chime = () => {
+    if (!cfg.sound) return;
+    try {
+      const ctx = audio.current || new (window.AudioContext || window.webkitAudioContext)();
+      audio.current = ctx;
+      [660, 880, 990].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t = ctx.currentTime + i * 0.22;
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.25, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 1);
+      });
+    } catch {}
+  };
+
+  const notify = (msg) => {
+    if (!cfg.notify) return;
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("FocusBloom", { body: msg });
+      }
+    } catch {}
+  };
+
+  // Move to the next session. Returns the new session length in seconds.
+  const advance = (auto) => {
+    let nextMode;
+    let nextCycle = cycle;
+
+    if (mode === "focus") {
+      if (auto) {
+        const n = store.get(dayKey(), 0) + 1;
+        store.set(dayKey(), n);
+        setToday(n);
+      }
+      nextCycle = cycle + 1;
+      nextMode = nextCycle >= 4 ? "long" : "short";
+      notify(nextMode === "long" ? "Four rounds done. Time for a long break." : "Round done. Take a short break.");
+    } else {
+      if (mode === "long") nextCycle = 0;
+      nextMode = "focus";
+      notify("Break over. Ready for the next round?");
+    }
+
+    const len = lenOf(nextMode);
+    setMode(nextMode);
+    setCycle(nextCycle);
+    setTotal(len);
+    setLeft(len);
+    chime();
+    return len;
+  };
+
+  // The clock: work from an end time, so it stays accurate if the tab is in the background.
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => {
+      const remaining = (endAt.current - Date.now()) / 1000;
+      if (remaining <= 0) {
+        const len = advance(true);
+        endAt.current = Date.now() + len * 1000;
+      } else {
+        setLeft(remaining);
+      }
+    }, 250);
+    return () => clearInterval(id);
+    // advance reads mode, cycle and cfg, so restart the clock when they change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, mode, cycle, cfg]);
+
+  // Countdown in the browser tab title.
+  useEffect(() => {
+    document.title = running ? `${fmt(left)} · ${LABEL[mode]}` : "FocusBloom";
+  }, [running, left, mode]);
+
+  const start = () => {
+    try {
+      audio.current = audio.current || new (window.AudioContext || window.webkitAudioContext)();
+      audio.current.resume();
+    } catch {}
+    endAt.current = Date.now() + left * 1000;
+    setRunning(true);
+  };
+
+  const pause = () => {
+    setLeft(Math.max(0, (endAt.current - Date.now()) / 1000));
+    setRunning(false);
+  };
+
+  const toggle = () => (running ? pause() : start());
+
+  const reset = () => {
+    setRunning(false);
+    setCycle(0);
+    setMode("focus");
+    setTotal(lenOf("focus"));
+    setLeft(lenOf("focus"));
+  };
+
+  const skip = () => {
+    const len = advance(false);
+    if (running) endAt.current = Date.now() + len * 1000;
+  };
+
+  // Space bar starts and pauses, except while typing in a field.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code === "Space" && !/INPUT|BUTTON/.test(e.target.tagName)) {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  const updateCfg = (patch) => {
+    const next = { ...cfg, ...patch };
+    setCfg(next);
+    store.set("fb-cfg", next);
+    if (!running && left === total) {
+      const len = lenOf(mode, next);
+      setTotal(len);
+      setLeft(len);
+    }
+  };
+
+  const onNotify = async (checked) => {
+    if (!checked) return updateCfg({ notify: false });
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === "granted") {
+        updateCfg({ notify: true });
+      } else {
+        setNote("Notifications are blocked, so FocusBloom will use the chime and the tab title instead.");
+      }
+    } catch {
+      setNote("Notifications aren’t available here, so FocusBloom will use the chime and the tab title instead.");
+    }
+  };
+
+  const progress = total ? 1 - left / total : 0;
+  const dotsOn = mode === "long" ? 4 : cycle;
+  const buttonText = running ? "Pause" : left < total ? "Resume" : "Start";
+
+  return (
+    <main>
+      <section className="top">
+        <div className="wrap">
+          <div className="head">
+            <h1>FocusBloom</h1>
+            <div className="today">
+              Rounds today: <b>{today}</b>
+            </div>
+          </div>
+
+          <div className="stage">
+            <div className="fig">
+              <Flower mode={mode} cycle={cycle} progress={progress} />
+            </div>
+
+            <div className="panel">
+              <span className={`mode${mode === "focus" ? "" : " brk"}`}>{LABEL[mode]}</span>
+              <div className="time" role="timer">
+                {fmt(left)}
+              </div>
+              <p className="hint">{HINTS[mode]}</p>
+              <div className="ctrl">
+                <button className="btn main" onClick={toggle}>
+                  {buttonText}
+                </button>
+                <button className="btn" onClick={reset}>
+                  Reset
+                </button>
+                <button className="btn" onClick={skip}>
+                  Skip
+                </button>
+              </div>
+              <div className="dots" aria-label="Rounds in this cycle">
+                Cycle
+                {[0, 1, 2, 3].map((i) => (
+                  <span key={i} className={`dot${i < dotsOn ? " on" : ""}`} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="set">
+        <div className="wrap">
+          <h2>Settings</h2>
+          <div className="grid">
+            <div className="card">
+              <label htmlFor="fLen">Focus (minutes)</label>
+              <input
+                className="num"
+                id="fLen"
+                type="number"
+                min="1"
+                max="90"
+                value={cfg.f}
+                onChange={(e) => updateCfg({ f: clamp(e.target.value, 1, 90, 25) })}
+              />
+            </div>
+            <div className="card">
+              <label htmlFor="sLen">Short break (minutes)</label>
+              <input
+                className="num"
+                id="sLen"
+                type="number"
+                min="1"
+                max="30"
+                value={cfg.s}
+                onChange={(e) => updateCfg({ s: clamp(e.target.value, 1, 30, 5) })}
+              />
+            </div>
+            <div className="card">
+              <label htmlFor="lLen">Long break (minutes)</label>
+              <input
+                className="num"
+                id="lLen"
+                type="number"
+                min="1"
+                max="60"
+                value={cfg.l}
+                onChange={(e) => updateCfg({ l: clamp(e.target.value, 1, 60, 15) })}
+              />
+            </div>
+            <div className="card">
+              <label className="sw">
+                <input type="checkbox" checked={cfg.sound} onChange={(e) => updateCfg({ sound: e.target.checked })} />
+                Chime when a session ends
+              </label>
+              <label className="sw">
+                <input type="checkbox" checked={cfg.notify} onChange={(e) => onNotify(e.target.checked)} />
+                Browser notification
+              </label>
+            </div>
+          </div>
+          <p className="note">{note}</p>
+        </div>
+      </section>
+    </main>
+  );
+}
