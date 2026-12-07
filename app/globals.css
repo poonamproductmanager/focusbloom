@@ -76,6 +76,8 @@ h2 { font-size: 22px; margin: 0 0 14px; }
 .num { text-align: center; width: 100%; min-height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: var(--bg); color: var(--ink); }
 .sw { display: flex !important; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 600; }
 .sw input { width: 22px; height: 22px; accent-color: var(--leaf); }
+.testBtn { margin-left: auto; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--band); color: var(--ink); font-weight: 700; cursor: pointer; }
+.testBtn:focus-visible { outline: 3px solid var(--petal); outline-offset: 2px; }
 .note { color: var(--soft); font-size: 14px; margin: 12px 0 0; }
 
 @media (max-width: 700px) {

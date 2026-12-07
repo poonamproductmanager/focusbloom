@@ -40,6 +40,45 @@ const fmt = (secs) => {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 
+// Build the chime as a small WAV file in the browser. Phones play an <audio> element
+// more reliably than generated Web Audio, and iPhones don't mute it with the silent switch.
+function makeChimeUrl() {
+  const rate = 22050;
+  const notes = [660, 880, 990];
+  const gap = 0.22;
+  const ring = 0.9;
+  const length = Math.ceil((gap * (notes.length - 1) + ring) * rate);
+  const samples = new Float32Array(length);
+  notes.forEach((freq, n) => {
+    const offset = Math.floor(n * gap * rate);
+    for (let i = 0; i < ring * rate && offset + i < length; i++) {
+      const t = i / rate;
+      const env = Math.min(1, t / 0.02) * Math.exp(-t * 5);
+      samples[offset + i] += 0.45 * env * Math.sin(2 * Math.PI * freq * t);
+    }
+  });
+  const buffer = new ArrayBuffer(44 + length * 2);
+  const view = new DataView(buffer);
+  const write = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  write(0, "RIFF");
+  view.setUint32(4, 36 + length * 2, true);
+  write(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, length * 2, true);
+  for (let i = 0; i < length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(44 + i * 2, s * 0x7fff, true);
+  }
+  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+}
+
 export default function Timer() {
   const [cfg, setCfg] = useState(DEFAULTS);
   const [mode, setMode] = useState("focus");
@@ -71,25 +110,52 @@ export default function Timer() {
     setToday(store.get(dayKey(), 0));
   }, []);
 
-  const chime = () => {
-    if (!cfg.sound) return;
+  const getAudio = () => {
+    if (!audio.current) {
+      const el = new Audio(makeChimeUrl());
+      el.preload = "auto";
+      audio.current = el;
+    }
+    return audio.current;
+  };
+
+  // Phones only allow sound after a tap, so "unlock" the chime silently on Start, Skip or Test.
+  const unlockAudio = () => {
     try {
-      const ctx = audio.current || new (window.AudioContext || window.webkitAudioContext)();
-      audio.current = ctx;
-      [660, 880, 990].forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const t = ctx.currentTime + i * 0.22;
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0, t);
-        gain.gain.linearRampToValueAtTime(0.25, t + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(t);
-        osc.stop(t + 1);
-      });
+      const el = getAudio();
+      if (el.dataset.unlocked) return;
+      el.muted = true;
+      el.play()
+        .then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+          el.dataset.unlocked = "1";
+        })
+        .catch(() => {
+          el.muted = false;
+        });
     } catch {}
+  };
+
+  const playChime = () => {
+    try {
+      const el = getAudio();
+      el.muted = false;
+      el.currentTime = 0;
+      return el.play().then(() => true).catch(() => false);
+    } catch {
+      return Promise.resolve(false);
+    }
+  };
+
+  const chime = () => {
+    if (cfg.sound) playChime();
+  };
+
+  const testChime = async () => {
+    const ok = await playChime();
+    if (!ok) setNote("Your browser blocked the sound. Tap Test again, and check your phone isn\u2019t on silent or Do Not Disturb.");
   };
 
   // Phones only show notifications through the service worker, so try that first,
@@ -170,10 +236,7 @@ export default function Timer() {
   }, [running, left, mode]);
 
   const start = () => {
-    try {
-      audio.current = audio.current || new (window.AudioContext || window.webkitAudioContext)();
-      audio.current.resume();
-    } catch {}
+    unlockAudio();
     endAt.current = Date.now() + left * 1000;
     setRunning(true);
   };
@@ -194,6 +257,7 @@ export default function Timer() {
   };
 
   const skip = () => {
+    unlockAudio();
     const len = advance(false);
     if (running) endAt.current = Date.now() + len * 1000;
   };
@@ -316,6 +380,9 @@ export default function Timer() {
               <label className="sw">
                 <input type="checkbox" checked={cfg.sound} onChange={(e) => updateCfg({ sound: e.target.checked })} />
                 Chime when a session ends
+                <button type="button" className="testBtn" onClick={testChime}>
+                  Test
+                </button>
               </label>
               <label className="sw">
                 <input type="checkbox" checked={cfg.notify} onChange={(e) => onNotify(e.target.checked)} />
